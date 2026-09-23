@@ -4,7 +4,7 @@ import torch.optim as optim
 from torchvision import transforms
 from dataset_utils import CustomNoiseDataset, load_dataset
 from dataset_utils import get_drive_dataset_path
-from model import OAM_CNN
+from OAM_CNN import OAM_CNN
 
 
 def get_data_path():
