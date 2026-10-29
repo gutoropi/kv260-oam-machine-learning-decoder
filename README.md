@@ -1,98 +1,152 @@
 
----
+# KV260 OAM Machine Learning Decoder
 
-```markdown
-# 🚀 Arquitetura Híbrida: VS Code + Google Colab
+A PyTorch-based CNN classifier for Orbital Angular Momentum (OAM) mode recognition in optical communication signals, designed for deployment on the Xilinx Kria KV260 platform. The model classifies 35 OAM alphabet elements from 92×92 grayscale intensity images captured under varying atmospheric turbulence conditions.
 
-Este projeto utiliza uma arquitetura mista de desenvolvimento, combinando a velocidade e organização do desenvolvimento local no **VS Code** com o poder de processamento em nuvem do **Google Colab** (via extensão oficial).
+## Project Overview
 
-## 📂 Estrutura do Projeto
+Optical communications using OAM multiplexing encode data in the helical phase front of light beams. Atmospheric turbulence distorts these phase patterns, making reliable mode classification essential for decoding transmitted information. This project provides:
 
-A organização dos arquivos reflete a separação de ambientes (Local vs. Nuvem):
+- **OAM_CNN**: A three-layer convolutional neural network optimized for 92×92 single-channel OAM intensity images
+- **CustomNoiseDataset**: An extended ImageFolder loader that extracts turbulence level metadata (`turb_T_`) from filenames for noise-aware analysis
+- **Hybrid development workflow**: Local editing in VS Code with GPU-accelerated training via Google Colab through Google Drive synchronization
 
-📁 kv260-oam-machine-learning-decoder/
-├── 📄 dataset_utils.py     # Funções, classes e lógica de carregamento
-├── 📓 main.ipynb           # Scripts de execução primária
-├── 📓 train.ipynb          # Treinamento de modelos
-├── 📄 pyproject.toml       # Detalhes do projeto
-├── 📄 uv.lock              # Arquivo uv para gerenciar dependências
-└── 📁 .venv/               # Ambiente virtual Python (Ignorado no Git)
+## Architecture
+
+The [OAM_CNN](d:\Github\kv260-oam-machine-learning-decoder\OAM_CNN.py) model processes grayscale images through three convolutional blocks followed by fully connected classification layers:
+
+| Layer | Operation | Output Shape |
+|-------|-----------|--------------|
+| Conv1 | Conv2d(1→32, 5×5) → ReLU → MaxPool(2×2) | 32 × 44 × 44 |
+| Conv2 | Conv2d(32→64, 3×3) → ReLU → Dropout(0.25) → MaxPool(2×2) | 64 × 21 × 21 |
+| Conv3 | Conv2d(64→128, 3×3) → ReLU → Dropout(0.25) → MaxPool(2×2) | 128 × 9 × 9 |
+| FC1 | Linear(10368→1024) → ReLU → Dropout(0.5) | 1024 |
+| FC2 | Linear(1024→512) → ReLU → Dropout(0.5) | 512 |
+| Output | Linear(512→35) | 35 classes |
+
+Dropout is applied both spatially within convolutional blocks and after each dense layer to regularize against overfitting on limited turbulence-augmented datasets.
+
+## Project Structure
+
+```
+kv260-oam-machine-learning-decoder/
+├── OAM_CNN.py            # CNN model definition
+├── dataset_utils.py      # Data loading, transforms, custom dataset, visualization
+├── train.py              # Standalone training script for Colab execution
+├── main.ipynb            # Primary experimentation notebook
+├── train.ipynb           # Training workflow notebook
+├── model.ipynb           # Model inspection and evaluation notebook
+├── pyproject.toml        # Project metadata and dependencies
+├── uv.lock               # Pinned dependency lockfile
+└── .venv/                # Local virtual environment (gitignored)
 ```
 
-## ⚙️ Dinâmica de Execução (Dois Ambientes)
+## Dependencies
 
-Por estarmos usando a extensão do Colab no VS Code, o código é processado em dois "cérebros" diferentes, dependendo do tipo de arquivo:
+- Python ≥ 3.14
+- PyTorch ≥ 2.13.0
+- torchvision ≥ 0.28.0
+- matplotlib ≥ 3.11.0
+- google ≥ 3.0.0 (for Colab Drive integration)
 
-### 1. Arquivos `.py` (Ambiente Local)
+## Setup
 
-* **Onde rodam:** No hardware da sua própria máquina.
-* **Ambiente:** Utilizam o ambiente virtual local (`.venv`).
-* **Como configurar:**
-1. Inicialize o projeto: `uv init`
-2. Crie o ambiente: `uv venv`
-3. Baixe as dependências: `uv sync`
-4. Ative-o (se necessário): `.venv\Scripts\activate` (Windows) ou `source .venv/bin/activate` (Mac/Linux).
-5. No VS Code, selecione o `.venv` como o interpretador Python padrão.
+### Local Environment (VS Code)
 
+Local `.py` files run against the project's virtual environment managed by [uv](https://docs.astral.sh/uv/):
 
+```bash
+uv venv
+uv sync
+```
 
-### 2. Arquivos `.ipynb` (Ambiente Nuvem / Colab)
+Select `.venv` as the Python interpreter in VS Code. The local environment is used for linting, type checking, and code navigation only — training runs in Colab.
 
-* **Onde rodam:** Nos servidores do Google (CPU/GPU).
-* **Ambiente:** O kernel remoto do Colab (não enxerga o `.venv` local).
-* **Como usar:** No canto superior direito do notebook no VS Code, altere o kernel para **Google Colab** e conecte-se à sua conta.
+### Cloud Environment (Google Colab)
 
----
+Notebooks execute on Google's GPU infrastructure. Since the Colab kernel cannot access the local filesystem directly, this project uses **Google Drive for Desktop** as a synchronization bridge:
 
-## 🔄 Sincronização via Google Drive
-
-Como o kernel do Colab roda nos servidores do Google, ele não tem acesso natural à pasta deste projeto no seu computador. Para que os notebooks (`.ipynb`) consigam importar as funções dos scripts locais (`.py`), utilizamos o **Google Drive para Desktop**.
-
-**Como funciona o fluxo:**
-
-1. A pasta deste projeto está salva dentro da pasta sincronizada do Google Drive no computador.
-2. Qualquer alteração salva no VS Code (ex: editar o `dataset_utils.py`) é sincronizada para a nuvem quase instantaneamente pelo app do Drive.
-3. No notebook (Colab), montamos o Drive e apontamos o sistema para ler essa pasta.
-
-**Código de inicialização nos notebooks (`.ipynb`):**
+1. Place this repository inside your synced Google Drive folder
+2. Edit files locally in VS Code; changes propagate to Drive automatically
+3. In any notebook, mount Drive and add the project path before importing:
 
 ```python
 from google.colab import drive
 import sys
 
-# Conecta o Drive à sessão do Colab
 drive.mount('/content/drive')
+sys.path.append('/content/drive/MyDrive/path/to/kv260-oam-machine-learning-decoder')
 
-# Adiciona a pasta do projeto ao Path (Ajuste o caminho conforme o seu Drive)
-sys.path.append('/content/drive/MyDrive/caminho/para/este/projeto')
-
-# Agora os imports locais funcionam perfeitamente na nuvem!
-import utils
-
+from OAM_CNN import OAM_CNN
+from dataset_utils import load_dataset, CustomNoiseDataset
 ```
 
----
+Install additional packages silently in Colab cells:
 
-## 🛠️ Dicas de Desenvolvimento
+```python
+!pip install torch torchvision -q
+```
 
-### Lidando com o Cache de Importação (Autoreload)
+## Dataset Format
 
-Quando você altera um arquivo `.py` localmente (e o Drive sincroniza), o Python no Colab não atualiza a função automaticamente devido ao cache. Para forçar a atualização, use as ferramentas nativas do Python:
+Images follow the naming convention `sc1_class_name_turb_T_i_x.jpg`, where:
+
+- `class_name`: OAM mode identifier (35 classes total)
+- `turb_T_`: Turbulence strength parameter extracted at runtime by [CustomNoiseDataset](d:\Github\kv260-oam-machine-learning-decoder\dataset_utils.py)
+- Directory structure must follow ImageFolder conventions: `<split>/<class_label>/image.jpg`
+
+Expected split layout:
+
+```
+dataset/sc1/
+├── train/<class_folders>/
+├── val/<class_folders>/
+└── test/<class_folders>/
+```
+
+All images are resized to 92×92 and converted to single-channel grayscale during loading to match the model's input specification.
+
+## Training
+
+Run [train.py](d:\Github\kv260-oam-machine-learning-decoder\train.py) in a Colab session with GPU enabled:
+
+```python
+!python train.py
+```
+
+Training configuration:
+- Optimizer: Adam (lr=0.001)
+- Loss: CrossEntropyLoss
+- Batch size: 32
+- Epochs: 10
+- Device: Auto-detected CUDA/CPU
+
+Validation metrics are printed after each epoch. Adjust `EPOCHS`, `BATCH_SIZE`, and learning rate directly in [train.py](d:\Github\kv260-oam-machine-learning-decoder\train.py).
+
+## Development Tips
+
+### Hot Reloading in Colab
+
+After editing a synced `.py` file, force Python to pick up changes:
 
 ```python
 %load_ext autoreload
 %autoreload 2
 ```
-E para que possa ser executados os comandos, é necessário atualizar o IPython do Colab com o seguinte código:
+
+If the VS Code Colab extension reports syntax errors during reload, use `importlib.reload()` instead:
+
 ```python
-!pip install IPython --upgrade
+import importlib
+import dataset_utils
+importlib.reload(dataset_utils)
 ```
-*(Nota: Evite usar os magic commands `%load_ext autoreload` caso a extensão do VS Code apresente falhas de sincronia de sintaxe, prefira o `importlib`).*
 
-### Instalação Limpa de Pacotes na Nuvem
+### Visualizing Batches
 
-Para instalar dependências no kernel do Colab sem poluir visualmente o notebook com barras de download, utilize o modo silencioso do `pip`:
+Use [show_custom_batch](d:\Github\kv260-oam-machine-learning-decoder\dataset_utils.py) to inspect loaded samples with their class labels and turbulence levels:
 
-```bash
-!pip install nome_do_pacote -q
+```python
+images, labels, noise_levels = next(iter(train_loader))
+show_custom_batch(images, labels, classes, noise_levels)
 ```
